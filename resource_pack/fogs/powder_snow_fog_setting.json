@@ -1,0 +1,40 @@
+{
+  "format_version": "1.16.100",
+  "minecraft:fog_settings": {
+    "description": {
+      "identifier": "minecraft:fog_powder_snow"
+    },
+    "distance": {
+      "air": {
+        "fog_start": 0.999,
+        "fog_end": 1.0,
+        "fog_color": "#FFFFFF",
+        "render_distance_type": "render"
+      },
+      "water": {
+        "fog_start": 0.0,
+        "fog_end": 60.0,
+        "fog_color": "#44AFF5",
+        "render_distance_type": "fixed"
+      },
+      "weather": {
+        "fog_start": 0.999,
+        "fog_end": 1.0,
+        "fog_color": "#FFFFFF",
+        "render_distance_type": "render"
+      },
+      "lava": {
+        "fog_start": 0.0,
+        "fog_end": 10000.0,
+        "fog_color": "#991A00",
+        "render_distance_type": "fixed"
+      },
+      "lava_resistance": {
+        "fog_start": 0.0,
+        "fog_end": 10000.0,
+        "fog_color": "#991A00",
+        "render_distance_type": "fixed"
+      }
+    }
+  }
+}

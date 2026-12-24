@@ -1,0 +1,18 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Vanilla PvP Visibility Pack",
+    "description": "Vanilla-style visibility and PvP resource overrides.",
+    "uuid": "e7981992-996a-414c-a23a-d0b4a1c380a5",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    {
+      "description": "Resource pack files",
+      "type": "resources",
+      "uuid": "fd550930-3d9a-4272-96a8-07aefaa81fbb",
+      "version": [1, 0, 0]
+    }
+  ]
+}
