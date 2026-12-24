@@ -8,6 +8,8 @@ import binascii
 import json
 import struct
 import zlib
+import subprocess
+from PIL import Image
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -175,6 +177,160 @@ def write_fog_overrides() -> None:
         path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 
 
+def write_rain_and_sound_overrides() -> None:
+    ui = PACK / "textures" / "ui"
+    rain = []
+    for y in range(17):
+        for x in range(17):
+            distance = min(
+                abs(x - 2) + abs(y - 8),
+                abs(x - 7) + abs(y - 4),
+                abs(x - 12) + abs(y - 10),
+                abs(x - 15) + abs(y - 6),
+            )
+            if distance <= 2:
+                rain.append((190, 205, 220, 42))
+            else:
+                rain.append((0, 0, 0, 0))
+    (ui / "weather_rain.png").write_bytes(png_bytes(17, 17, rain))
+
+    sound_dir = PACK / "sounds"
+    sound_dir.mkdir(parents=True, exist_ok=True)
+    sound_definitions = {
+        "format_version": "1.14.0",
+        "sound_definitions": {
+            "ambient.weather.rain": {
+                "category": "weather",
+                "sounds": [
+                    {"name": "sounds/ambient/weather/rain1", "volume": 0.004, "load_on_low_memory": True},
+                    {"name": "sounds/ambient/weather/rain2", "volume": 0.004},
+                    {"name": "sounds/ambient/weather/rain3", "volume": 0.004},
+                    {"name": "sounds/ambient/weather/rain4", "volume": 0.004},
+                ],
+                "subtitle": "subtitles.weather.rain",
+            }
+        },
+    }
+    (sound_dir / "sound_definitions.json").write_text(
+        json.dumps(sound_definitions, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+ORE_PATHS = {
+    "coal_ore": ("coal_ore", (38, 38, 38)),
+    "copper_ore": ("copper_ore", (166, 120, 92)),
+    "diamond_ore": ("diamond_ore", (93, 230, 210)),
+    "emerald_ore": ("emerald_ore", (22, 214, 75)),
+    "gold_ore": ("gold_ore", (245, 190, 40)),
+    "iron_ore": ("iron_ore", (211, 172, 132)),
+    "lapis_ore": ("lapis_ore", (44, 92, 202)),
+    "redstone_ore": ("redstone_ore", (195, 32, 32)),
+    "nether_gold_ore": ("nether_gold_ore", (245, 190, 40)),
+    "quartz_ore": ("quartz_ore", (226, 211, 190)),
+    "ancient_debris": ("ancient_debris_side", (101, 65, 63)),
+    "deepslate_coal_ore": ("deepslate/deepslate_coal_ore", (38, 38, 38)),
+    "deepslate_copper_ore": ("deepslate/deepslate_copper_ore", (166, 120, 92)),
+    "deepslate_diamond_ore": ("deepslate/deepslate_diamond_ore", (93, 230, 210)),
+    "deepslate_emerald_ore": ("deepslate/deepslate_emerald_ore", (22, 214, 75)),
+    "deepslate_gold_ore": ("deepslate/deepslate_gold_ore", (245, 190, 40)),
+    "deepslate_iron_ore": ("deepslate/deepslate_iron_ore", (211, 172, 132)),
+    "deepslate_lapis_ore": ("deepslate/deepslate_lapis_ore", (44, 92, 202)),
+    "deepslate_redstone_ore": ("deepslate/deepslate_redstone_ore", (195, 32, 32)),
+}
+
+
+def write_glowing_ore_maps() -> None:
+    blocks = PACK / "textures" / "blocks"
+    blocks.mkdir(parents=True, exist_ok=True)
+    for name, (vanilla_relative, target_color) in ORE_PATHS.items():
+        sample_path = subprocess.check_output(
+            ["git", "-C", "/tmp/bedrock-samples", "show", f"HEAD:resource_pack/textures/blocks/{vanilla_relative}.png"],
+        )
+        import io
+        source = Image.open(io.BytesIO(sample_path)).convert("RGBA")
+        blocks.mkdir(parents=True, exist_ok=True)
+        target = blocks / (vanilla_relative + ".png")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(sample_path)
+
+        mers = Image.new("RGBA", source.size, (0, 0, 0, 255))
+        pixels = mers.load()
+        source_pixels = source.load()
+        tr, tg, tb = target_color
+        threshold = 72 if name.startswith("deepslate") else 82
+        for y in range(source.height):
+            for x in range(source.width):
+                r, g, b, a = source_pixels[x, y]
+                if a == 0:
+                    continue
+                distance = ((r - tr) ** 2 + (g - tg) ** 2 + (b - tb) ** 2) ** 0.5
+                if distance < threshold:
+                    strength = max(0, min(255, int((threshold - distance) * 3.5)))
+                    pixels[x, y] = (0, strength, 255, 255)
+                else:
+                    pixels[x, y] = (0, 0, 255, 255)
+        mers_path = blocks / (vanilla_relative + "_mers.tga")
+        mers.save(mers_path, format="TGA")
+        set_path = blocks / (vanilla_relative + ".texture_set.json")
+        set_path.write_text(
+            json.dumps({
+                "format_version": "1.16.100",
+                "minecraft:texture_set": {
+                    "color": vanilla_relative,
+                    "metalness_emissive_roughness_subsurface": vanilla_relative + "_mers",
+                },
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+
+def write_glowing_trim_maps() -> None:
+    trim_paths = subprocess.check_output(
+        ["git", "-C", "/tmp/bedrock-samples", "ls-tree", "-r", "--name-only", "HEAD"],
+        text=True,
+    ).splitlines()
+    for remote_path in trim_paths:
+        prefix = "resource_pack/textures/trims/"
+        if not remote_path.startswith(prefix) or not remote_path.endswith(".png"):
+            continue
+        relative = remote_path[len(prefix):]
+        source_data = subprocess.check_output(
+            ["git", "-C", "/tmp/bedrock-samples", "show", f"HEAD:{remote_path}"],
+        )
+        import io
+        source = Image.open(io.BytesIO(source_data)).convert("RGBA")
+        destination = PACK / "textures" / "trims" / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source_data)
+
+        mers = Image.new("RGBA", source.size, (0, 0, 0, 255))
+        mers_pixels = mers.load()
+        source_pixels = source.load()
+        for y in range(source.height):
+            for x in range(source.width):
+                r, g, b, a = source_pixels[x, y]
+                if a > 0:
+                    luminance = max(r, g, b)
+                    strength = max(96, min(255, luminance))
+                    mers_pixels[x, y] = (0, strength, 255, 255)
+        base = destination.with_suffix("")
+        mers.save(str(base) + "_mers.tga", format="TGA")
+        set_path = destination.with_suffix(".texture_set.json")
+        set_relative = relative.removesuffix(".png")
+        set_base = set_relative.rsplit("/", 1)[-1]
+        set_path.write_text(
+            json.dumps({
+                "format_version": "1.16.100",
+                "minecraft:texture_set": {
+                    "color": set_base,
+                    "metalness_emissive_roughness_subsurface": set_base + "_mers",
+                },
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+
 def package(output: Path) -> None:
     with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=9) as archive:
         for path in sorted(PACK.rglob("*")):
@@ -191,6 +347,9 @@ def main() -> None:
     args = parser.parse_args()
     write_generated_textures()
     write_fog_overrides()
+    write_rain_and_sound_overrides()
+    write_glowing_ore_maps()
+    write_glowing_trim_maps()
     package(args.output)
     print(f"Built {args.output} ({args.output.stat().st_size} bytes)")
 
